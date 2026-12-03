@@ -10,7 +10,7 @@ const source = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', 'ap
 const delay = () => new Promise(resolve => setImmediate(resolve));
 const pending = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return {promise, resolve}; };
 
-function harness({token = '', start = '#/mine', holdOld = false, stale401 = false, invalidJSON = false} = {}) {
+function harness({token = '', start = '#/mine', holdOld = false, stale401 = false, invalidJSON = false, staleBooking = null} = {}) {
   const nodes = Object.fromEntries(['view', 'top-nav', 'account-bar', 'toast'].map(k => [k, {innerHTML: '', textContent: '', className: ''}]));
   const events = {document:{}, window:{}};
   const storage = new Map(token ? [['campus_market_token', token]] : []);
@@ -63,6 +63,8 @@ function harness({token = '', start = '#/mine', holdOld = false, stale401 = fals
         return respond({items:token==='seller-token'?[{id:42,status:'DRAFT',title:'SECRET_SELLER_DRAFT',price_cents:3000}]:[]});
       }
       if (endpoint==='/api/my/dashboard')return respond({products:{total:token==='seller-token'?1:0}});
+      if (staleBooking && endpoint===`/api/products/${staleBooking.view.id}`) return respond(staleBooking.view);
+      if (staleBooking && endpoint==='/api/reservations') return respond(staleBooking.data, staleBooking.status);
       if (endpoint==='/api/products')return respond(invalidJSON?'INVALID_JSON':{items:[]});
       if (endpoint==='/api/products/facets')return respond({categories:[],total_on_sale:0,available:0});
       if (endpoint==='/api/admin/logs')return respond({items:[]});
@@ -133,4 +135,18 @@ async function run(name, test){
       assert(source.includes(`id="${id}"`),id);
     }
   });
+  if (process.argv[3]) {
+    const staleResponses = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+    for (const staleBooking of staleResponses) await run(`REQ-014 refresh after ${staleBooking.scenario}`, async()=>{
+      const id = staleBooking.view.id;
+      const h = harness({token:'other-token',start:`#/product/${id}`,staleBooking});
+      await h.settle();
+      await h.click('reserve',{id:String(id)});
+      const sent = h.calls.find(call=>call.endpoint==='/api/reservations');
+      assert.equal(JSON.parse(sent.opts.body).expected_version,staleBooking.view.version);
+      assert.equal(staleBooking.status,409);
+      assert.match(h.nodes.toast.textContent,/刷新/);
+      assert.match(h.nodes.toast.className,/error/);
+    });
+  }
 })();

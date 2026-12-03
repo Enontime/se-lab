@@ -42,7 +42,7 @@ def create(conn, actor: dict, product_id: int, request_id: str,
         return {"reservation": found, "idempotent_replay": True}
     p = product_row(conn, product_id)
     require(p["seller_id"] != actor["id"], "OWN_PRODUCT", "不能预约自己的商品", 403)
-    require(p["status"] == "ON_SALE", "NOT_ON_SALE", "商品当前不在售", 409)
+    require(p["status"] == "ON_SALE", "NOT_ON_SALE", "商品当前不在售，请刷新页面", 409)
     require(p["version"] == expected_version and p["price_cents"] == expected_price_cents,
             "STALE_PRODUCT", "商品信息已变化，请刷新后重新预约", 409)
     require(not active_booking(conn, product_id), "PRODUCT_RESERVED", "商品已被预约", 409)

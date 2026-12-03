@@ -1,0 +1,56 @@
+name: Campus Market Lab 4
+
+on:
+  push:
+    paths:
+      - 'campus-market/**'
+      - '.github/workflows/ci.yml'
+  pull_request:
+    paths:
+      - 'campus-market/**'
+      - '.github/workflows/ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regular-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: campus-market
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt 'coverage>=7,<8'
+      - name: Python tests and reservation concurrency
+        run: |
+          mkdir -p lab4-ci
+          python -m coverage run --branch --source=app -m pytest -q -o junit_family=xunit1 --junitxml=lab4-ci/pytest.xml 2>&1 | tee lab4-ci/pytest.log
+      - name: Export coverage and run JavaScript tests
+        if: always()
+        run: |
+          python -m coverage report -m | tee lab4-ci/coverage.txt
+          python -m coverage json -o lab4-ci/coverage.json
+          python -m coverage xml -o lab4-ci/coverage.xml
+          node --check app/static/js/site.js
+          python -m scripts.lab4_v2_capture_stale lab4-ci/stale_http.json
+          node qa_tests/frontend_vm_v042.cjs app/static/js/site.js lab4-ci/stale_http.json 2>&1 | tee lab4-ci/frontend.log
+      - name: Run query benchmark on manual dispatch
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        run: python -m scripts.perf_query_v03 --mode http --items 10000 --workers 20 --requests 1000 --threshold 2 --output lab4-ci/perf.json
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-market-lab4
+          path: campus-market/lab4-ci/
+          if-no-files-found: warn

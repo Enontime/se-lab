@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.core.errors import require
 from app.core.state_rules import check_product_edge
-from app.core.validation import detail_from_row, now, price, string
+from app.core.validation import PRODUCT_TEXT_LIMIT, detail_from_row, now, price, string
 from app.services.audit import log_success
 from app.services.auth import require_normal
 
@@ -32,13 +32,20 @@ def active_booking(conn, product_id: int) -> bool:
     )""", (product_id,)).fetchone()[0] == 1
 
 
-def normalize_changes(data: dict) -> dict:
+def normalize_changes(data: dict, *, allow_clear: bool = False) -> dict:
     """Validate editable fields and normalize prices and text before persistence."""
     require(isinstance(data, dict), "INVALID_INPUT", "商品信息必须为对象")
     require(bool(data) and set(data).issubset(EDITABLE),
             "INVALID_INPUT", "商品字段为空或包含未知字段")
-    return {k: price(v) if k == "price_cents" else string(v, k, limit=1000)
-            for k, v in data.items()}
+    normalized = {}
+    for field, value in data.items():
+        if allow_clear and value is None:
+            normalized[field] = None
+        elif field == "price_cents":
+            normalized[field] = price(value)
+        else:
+            normalized[field] = string(value, field, limit=PRODUCT_TEXT_LIMIT)
+    return normalized
 
 
 def create_draft(conn, actor: dict, fields: dict) -> dict:
@@ -66,7 +73,7 @@ def edit_draft(conn, actor: dict, product_id: int, changes: dict) -> dict:
     p = own_product(conn, product_id, actor)
     require(p["status"] in {"DRAFT", "REJECTED"},
             "INVALID_STATUS", "只有草稿或审核驳回的商品可直接编辑", 409)
-    data = normalize_changes(changes)
+    data = normalize_changes(changes, allow_clear=True)
     assignments = ", ".join(f"{name}=?" for name in data)
     conn.execute(f"UPDATE products SET {assignments},updated_at=?,version=version+1 WHERE id=?",
                  (*data.values(), now(), product_id))

@@ -630,12 +630,15 @@
       const oldId = form.dataset.id;
       const oldStatus = form.dataset.status;
       const mode = submitter?.value || "save";
+      const editingDraft = oldId && ["DRAFT", "REJECTED"].includes(oldStatus);
       const fields = {};
       const read = name => (values[name] || "").trim();
       for (const name of ["title", "category", "item_condition", "trade_location", "description"]) {
-        if (read(name)) fields[name] = read(name);
+        const value = read(name);
+        if (value || editingDraft) fields[name] = value || null;
       }
-      if (read("price")) fields.price_cents = cents(read("price"));
+      const priceInput = read("price");
+      if (priceInput || editingDraft) fields.price_cents = priceInput ? cents(priceInput) : null;
       if (oldStatus === "ON_SALE") {
         // Send six fields so the server validates the whole edited product.
         // A no-op edit must not withdraw a published product.

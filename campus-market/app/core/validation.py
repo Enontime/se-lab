@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 from app.core.errors import BusinessError, require
 
+PRODUCT_TEXT_LIMIT = 1000
 USERNAME = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
 
 

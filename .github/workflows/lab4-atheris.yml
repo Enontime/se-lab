@@ -1,0 +1,51 @@
+name: Campus Market Lab 4 Atheris
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per fuzz target
+        type: choice
+        required: true
+        default: '600'
+        options:
+          - '60'
+          - '600'
+          - '1800'
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+        working-directory: campus-market
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Atheris and preserve install output
+        run: |
+          mkdir -p lab4-fuzz
+          python -m pip install atheris 2>&1 | tee lab4-fuzz/install.log
+      - name: Run the three offline fuzz targets
+        env:
+          FUZZ_SECONDS: ${{ inputs.seconds }}
+        run: |
+          case "$FUZZ_SECONDS" in 60|600|1800) ;; *) exit 2 ;; esac
+          bash docs/lab4/v2/run_atheris_linux.sh "$FUZZ_SECONDS" lab4-fuzz/
+          for target in FZ-01 FZ-02 FZ-03; do
+            grep -q '^exit_code=0 ' "lab4-fuzz/$target/run.log"
+          done
+      - name: Archive versions, logs, corpus and failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: campus-market-atheris-${{ github.run_id }}
+          path: campus-market/lab4-fuzz/
+          if-no-files-found: warn

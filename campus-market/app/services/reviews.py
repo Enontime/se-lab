@@ -16,7 +16,7 @@ def review(conn, actor: dict, product_id: int, decision: str, reason: str | None
     and a rejection requires a reason.
     """
     require_admin(actor)
-    require(decision in {"APPROVED", "REJECTED"}, "INVALID_DECISION",
+    require(decision in ("APPROVED", "REJECTED"), "INVALID_DECISION",
             "审核决定必须为 APPROVED 或 REJECTED")
     if decision == "REJECTED":
         reason = string(reason, "reason", limit=400)

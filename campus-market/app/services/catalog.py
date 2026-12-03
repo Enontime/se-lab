@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from app.core.errors import require
 from app.core.filters import date_range, like_contains
-from app.core.validation import integer, price, string
+from app.core.validation import PRODUCT_TEXT_LIMIT, integer, price, string
 from app.services.auth import require_admin, require_normal
 
 
@@ -23,7 +23,7 @@ def visible_products(conn, *, keyword: str | None = None, category: str | None =
         params.extend([keyword, keyword])
     if category is not None:
         where.append("p.category=?")
-        params.append(string(category, "category", limit=100))
+        params.append(string(category, "category", limit=PRODUCT_TEXT_LIMIT))
     if min_price is not None:
         where.append("p.price_cents>=?")
         params.append(price(min_price))

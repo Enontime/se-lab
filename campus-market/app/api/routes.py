@@ -54,6 +54,7 @@ def bounded_int_arg(name: str, default: int | None = None, minimum: int = 0) -> 
         value = int(raw)
     except ValueError as exc:
         raise BusinessError("INVALID_QUERY", f"{name} 必须是整数") from exc
+    require(value <= 2**63 - 1, "INVALID_INPUT", f"{name} 超出支持的整数范围")
     return integer(value, name, minimum)
 
 
